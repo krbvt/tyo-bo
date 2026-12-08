@@ -164,6 +164,13 @@
   .boxrow .bn{flex:1;font-size:13px}
   .boxrow .bn small{color:var(--sub);display:block;font-size:10px;margin-top:1px}
   .boxrow .bd{font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;min-width:74px;text-align:right}
+  .boxrow .mtg{background:none;border:1px solid var(--line);color:var(--sub);border-radius:8px;
+    padding:4px 8px;font-size:10px;font-family:inherit;white-space:nowrap}
+  .boxrow .mtg.open{color:var(--txt);border-color:var(--sub)}
+  .mergesub{display:none}
+  .mergesub.open{display:block}
+  .boxrow.sub{padding-left:14px;opacity:.9}
+  .boxrow.sub .bn{color:var(--sub);font-size:12px}
   .boxrow .arch{background:none;border:1px solid var(--line);color:var(--sub);
     border-radius:8px;font-size:11px;padding:5px 8px;font-family:inherit;white-space:nowrap}
 
@@ -730,21 +737,9 @@ function openTxList(series, box, month){
       <div class="amt ${cl}">${sign}${fmt(t.amount)}</div></div>`;
   }).join('') : '<div class="empty">この期間の記録はありません</div>';
   let hs=0,hb=0; list.forEach(t=> t.type==='売上'?hs+=t.amount:hb+=t.amount);
-  // この欄に統合された履歴（統合前の数値・統合日）
-  const dstLabel=`${series} › ${box}`;
-  const hist=mergeLog.filter(m=>m.toLabel===dstLabel);
-  let histHtml='';
-  if(hist.length){
-    histHtml=`<div class="sechead" style="margin-top:16px">統合された履歴（統合前の数値）</div>`+
-      hist.slice().reverse().map(m=>{ const d=m.sell-m.buy;
-        return `<div class="archrow"><div class="an">${esc(m.fromLabel)}
-          <small>統合日 ${m.at}${m.from?'（元'+m.from+'〜'+m.to+'）':''} ・ 売 ${fmt(m.sell)} / 仕 ${fmt(m.buy)} ・ ${m.count}件</small></div>
-          <div class="ad ${d<0?'neg':'pos'}">${fmt(d)}</div></div>`; }).join('');
-  }
   document.getElementById('sheet').innerHTML=`<h3>${esc(series)}${box!==UNBOX?' › '+esc(box):''}${month?'（'+month+'）':''}</h3>
     <div class="kpis">${kpiBlock(hs,hb)}</div>
     <p class="filedrop">タップで金額・種別などを修正／削除できます。</p><div>${rows}</div>
-    ${histHtml}
     <button class="btn ghost sm" style="margin-top:12px" id="txlClose">閉じる</button>`;
   document.getElementById('sheet').querySelectorAll('.item[data-id]').forEach(el=>el.onclick=()=>openEdit(el.dataset.id));
   document.getElementById('txlClose').onclick=closeModal;
@@ -769,6 +764,7 @@ function kpiBlock(sell,buy){
     <div class="kpi"><div class="lbl">差益</div><div class="val ${d<0?'neg':'pos'}">${fmt(d)}</div></div>`;
 }
 let openSeries=new Set();
+let openMerges=new Set();
 function renderGroups(container, list, withArchive, month){
   const g=aggTree(list);
   const order=[...seriesList().filter(s=>g[s]), ...Object.keys(g).filter(s=>!seriesList().includes(s))];
@@ -781,10 +777,19 @@ function renderGroups(container, list, withArchive, month){
       <span class="gd ${diff<0?'neg':'pos'}">${fmt(diff)}</span></div><div class="boxes">`;
     Object.keys(sd.box).forEach(bx=>{
       const b=sd.box[bx], bd=b.sell-b.buy;
-      html+=`<div class="boxrow tap" data-s="${esc(s)}" data-b="${esc(bx)}"><div class="bn">${esc(bx)}<small>売 ${fmt(b.sell)} / 仕 ${fmt(b.buy)}</small></div>
-        <div class="bd ${bd<0?'neg':'pos'}">${fmt(bd)}</div>`;
+      const dstLabel=`${s} › ${bx}`, merges=mergeLog.filter(m=>m.toLabel===dstLabel), mopen=openMerges.has(dstLabel);
+      html+=`<div class="boxrow tap" data-s="${esc(s)}" data-b="${esc(bx)}"><div class="bn">${esc(bx)}<small>売 ${fmt(b.sell)} / 仕 ${fmt(b.buy)}</small></div>`;
+      if(merges.length) html+=`<button class="mtg${mopen?' open':''}" data-mk="${esc(dstLabel)}" data-cnt="${merges.length}">統合元 ${merges.length} ${mopen?'▾':'▸'}</button>`;
+      html+=`<div class="bd ${bd<0?'neg':'pos'}">${fmt(bd)}</div>`;
       if(withArchive && bx!==UNBOX) html+=`<button class="arch" data-s="${esc(s)}" data-b="${esc(bx)}">統合</button>`;
       html+=`</div>`;
+      if(merges.length){
+        html+=`<div class="mergesub${mopen?' open':''}">`;
+        merges.slice().reverse().forEach(m=>{ const md=m.sell-m.buy, nm=m.fromLabel.split(' › ').pop();
+          html+=`<div class="boxrow sub"><div class="bn">↳ ${esc(nm)}<small>統合 ${m.at} ・ 売 ${fmt(m.sell)} / 仕 ${fmt(m.buy)} ・ ${m.count}件</small></div>
+            <div class="bd ${md<0?'neg':'pos'}">${fmt(md)}</div></div>`; });
+        html+=`</div>`;
+      }
     });
     html+=`</div></div>`;
   });
@@ -792,6 +797,14 @@ function renderGroups(container, list, withArchive, month){
   container.querySelectorAll('.ghead').forEach(h=>h.onclick=()=>{
     const s=h.dataset.s; openSeries.has(s)?openSeries.delete(s):openSeries.add(s);
     h.parentElement.classList.toggle('open');
+  });
+  container.querySelectorAll('.mtg').forEach(btn=>btn.onclick=e=>{
+    e.stopPropagation();
+    const k=btn.dataset.mk, open=!openMerges.has(k);
+    open?openMerges.add(k):openMerges.delete(k);
+    btn.classList.toggle('open',open); btn.innerHTML=`統合元 ${btn.dataset.cnt} ${open?'▾':'▸'}`;
+    const sub=btn.closest('.boxrow').nextElementSibling;
+    if(sub&&sub.classList.contains('mergesub')) sub.classList.toggle('open',open);
   });
   container.querySelectorAll('.boxrow.tap').forEach(r=>r.onclick=()=>openTxList(r.dataset.s, r.dataset.b, month||null));
   if(withArchive) container.querySelectorAll('.arch').forEach(b=>b.onclick=e=>{
