@@ -730,9 +730,21 @@ function openTxList(series, box, month){
       <div class="amt ${cl}">${sign}${fmt(t.amount)}</div></div>`;
   }).join('') : '<div class="empty">この期間の記録はありません</div>';
   let hs=0,hb=0; list.forEach(t=> t.type==='売上'?hs+=t.amount:hb+=t.amount);
+  // この欄に統合された履歴（統合前の数値・統合日）
+  const dstLabel=`${series} › ${box}`;
+  const hist=mergeLog.filter(m=>m.toLabel===dstLabel);
+  let histHtml='';
+  if(hist.length){
+    histHtml=`<div class="sechead" style="margin-top:16px">統合された履歴（統合前の数値）</div>`+
+      hist.slice().reverse().map(m=>{ const d=m.sell-m.buy;
+        return `<div class="archrow"><div class="an">${esc(m.fromLabel)}
+          <small>統合日 ${m.at}${m.from?'（元'+m.from+'〜'+m.to+'）':''} ・ 売 ${fmt(m.sell)} / 仕 ${fmt(m.buy)} ・ ${m.count}件</small></div>
+          <div class="ad ${d<0?'neg':'pos'}">${fmt(d)}</div></div>`; }).join('');
+  }
   document.getElementById('sheet').innerHTML=`<h3>${esc(series)}${box!==UNBOX?' › '+esc(box):''}${month?'（'+month+'）':''}</h3>
     <div class="kpis">${kpiBlock(hs,hb)}</div>
     <p class="filedrop">タップで金額・種別などを修正／削除できます。</p><div>${rows}</div>
+    ${histHtml}
     <button class="btn ghost sm" style="margin-top:12px" id="txlClose">閉じる</button>`;
   document.getElementById('sheet').querySelectorAll('.item[data-id]').forEach(el=>el.onclick=()=>openEdit(el.dataset.id));
   document.getElementById('txlClose').onclick=closeModal;
